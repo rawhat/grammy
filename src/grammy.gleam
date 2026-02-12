@@ -90,29 +90,33 @@ pub fn start(
           builder.handler(Packet(address, port, data), conn, state.user)
         case resp {
           Continue(new_state, user_selector) -> {
-            state.socket
-            |> set_active
-            |> result.map(fn(_nil) {
-              let selector =
-                option.map(user_selector, fn(selector) {
-                  selector
-                  |> process.map_selector(InternalUser)
-                  |> process.merge_selector(udp_message_selector())
-                })
-              let next = actor.continue(State(..state, user: new_state))
-              case selector {
-                Some(selector) -> actor.with_selector(next, selector)
-                _ -> next
-              }
-            })
-            |> result.map_error(fn(err) {
-              logging.log(
-                logging.Error,
-                "Failed to set UDP socket active: " <> string.inspect(err),
-              )
-              actor.stop_abnormal("Failed to set UDP socket active")
-            })
-            |> result.unwrap_both
+            let result =
+              state.socket
+              |> set_active
+              |> result.map(fn(_nil) {
+                let selector =
+                  option.map(user_selector, fn(selector) {
+                    selector
+                    |> process.map_selector(InternalUser)
+                    |> process.merge_selector(udp_message_selector())
+                  })
+                let next = actor.continue(State(..state, user: new_state))
+                case selector {
+                  Some(selector) -> actor.with_selector(next, selector)
+                  _ -> next
+                }
+              })
+              |> result.map_error(fn(err) {
+                logging.log(
+                  logging.Error,
+                  "Failed to set UDP socket active: " <> string.inspect(err),
+                )
+                actor.stop_abnormal("Failed to set UDP socket active")
+              })
+
+            case result {
+              Ok(next) | Error(next) -> next
+            }
           }
           NormalStop -> actor.stop()
           AbnormalStop(reason) -> actor.stop_abnormal(reason)
